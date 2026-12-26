@@ -1,7 +1,7 @@
 {
   "name": "panes.focus",
   "title": "Panes — Focus",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "A keyboard-first carousel for Pi Roam sessions.",
   "icon": "apps",
   "requires": ["pi.chrome", "pi.sessions", "pi.transcript"]

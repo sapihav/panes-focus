@@ -233,6 +233,11 @@
 .scene [data-composer-send]:disabled {
   opacity: 0.42;
 }
+/* Roam 1.10 places its canvas-colored fade immediately after the scroller.
+   Leave the scroller and its separate jump-to-end controls untouched. */
+.chat [data-transcript-scroller] + div[aria-hidden="true"]:empty {
+  display: none;
+}
 .scene [data-transcript-user] > :first-child {
   border-radius: 15px;
   background: #27272a;
