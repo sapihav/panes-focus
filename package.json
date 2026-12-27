@@ -1,9 +1,12 @@
 {
   "name": "panes-focus",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "private": true,
   "license": "MIT",
   "type": "module",
+  "scripts": {
+    "test": "node --test route.test.ts"
+  },
   "peerDependencies": {
     "@earendil-works/pi-roam": "1.10.0"
   },

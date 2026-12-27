@@ -26,7 +26,27 @@ In Roam, open Global settings and choose **+ New → Model provider**. Sign in w
 - Focus remembers selection per tab. Roam stores text drafts per conversation, user and browser. Wait for sends to appear before reloading. Uploads and unacknowledged sends can be lost on reload. Drafts do not travel between machines.
 - Click **Roam** for the standard launcher, settings and other apps. This version shows main conversations only. It has no side pane for files or tools.
 
+## Connection route
+
+Each window shows the route it uses and whether it is connected. Focus shows it in the header. Other Roam pages show it in the title bar, so Home and the Mac app get it too. Select it for the address and an explanation.
+
+| Label | Address the window was opened with |
+| --- | --- |
+| Tailscale | `https://` name under `ts.net` |
+| Radius | `https://<label>.rdtun.com` |
+| Local | `localhost`, `127.x.x.x` or `[::1]` |
+| Custom | Any other web address |
+
+A filled dot means connected, a half-filled dot connecting and a crossed-out ring offline. The route stays visible while a loaded page is offline. Neither Focus nor this label switches routes for you.
+
+- The label comes from the address alone. Tailscale traffic may be direct, relayed or public through Funnel, and a local address may lead to a tunnel. A tailnet IP, a short machine name or plain HTTP shows as Custom. So does a self-hosted Radius gateway.
+- The dot follows Roam's page connection. A network drop can take a moment to show. It says nothing about sign-in or model access.
+- A page that never loaded can't show the label. The Mac app's waiting screen and the browser's error page belong to them, not to this plugin.
+- On other Roam pages the label is a title bar item. If the bar runs out of room, Roam moves it into the ⋯ menu. Views that fill the whole page and apps that hide the title bar don't show it. Keeping it out of ⋯ would mean replacing the title bar for every plugin, so Focus doesn't.
+
 ## Check a build
+
+Run `npm test` for the address rules. It needs Node 24 or newer and no install.
 
 Use a disposable named Pi with a test provider. Make two sessions and send distinct messages. Check both replies, switch with Alt+Left during a draft, then use the next button and reload. Check the draft and transcript in each session. Try a session without a model and verify its failure marker and model picker. Repeat at a narrow viewport.
 

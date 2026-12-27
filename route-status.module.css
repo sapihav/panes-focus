@@ -1,0 +1,64 @@
+.status {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  block-size: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--semantic-dimension-radius-small);
+  background: transparent;
+  color: var(--semantic-color-text-secondary);
+  font: var(--semantic-typography-ui-secondary);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.status:hover,
+.status[aria-expanded="true"] {
+  background: var(--semantic-color-background-fill-ghost-neutral-hover);
+  color: var(--semantic-color-text-primary);
+}
+.status:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+.status > svg {
+  flex: none;
+  color: var(--semantic-color-icon-positive);
+}
+.status[data-panes-connection="connecting"] > svg {
+  color: var(--semantic-color-icon-warning);
+}
+.status[data-panes-connection="waiting"] > svg {
+  color: var(--semantic-color-icon-negative);
+}
+.state {
+  opacity: 0.75;
+}
+.details {
+  gap: 8px;
+  inline-size: 300px;
+}
+.details p {
+  margin: 0;
+  color: var(--semantic-color-text-secondary);
+  font: var(--semantic-typography-ui-secondary);
+}
+.details code {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+/* A height, not a minimum: Roam caps controls in a framed phone bar. */
+@media (pointer: coarse) {
+  .status {
+    block-size: 44px;
+  }
+}
+@media (max-width: 520px) {
+  .status {
+    padding: 0 6px;
+  }
+  .state {
+    display: none;
+  }
+}

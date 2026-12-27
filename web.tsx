@@ -15,6 +15,7 @@ import {
 } from "@earendil-works/pi-roam/v1/sessions";
 import {
   PageConnection,
+  pageHold,
   useRegistry,
   useHeld,
   usePreHold,
@@ -35,6 +36,7 @@ import {
   type SessionComposerHandle,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { focusPlugin } from "./plugin.ts";
+import { RouteHold, RouteStatus } from "./route-status.tsx";
 import {
   Button,
   Empty,
@@ -59,6 +61,7 @@ export default defineFacet((_, self) => {
     chrome: "app",
     component: Focus,
   });
+  pageHold(self, RouteHold);
 });
 const places = {
   under: PI_WORKSPACE,
@@ -201,6 +204,7 @@ function Focus() {
   });
   return (
     <main className={s.scene}>
+      <div className={s.hostRow} aria-hidden="true" />
       <div className={s.frame}>
         <header className={s.header}>
           <a href="/?app=pi.home.app" aria-label="Roam" title="Open Pi Roam">
@@ -208,6 +212,7 @@ function Focus() {
           </a>
           <span className={s.divider}>/</span>
           <strong>{current ? label(current) : "Focus"}</strong>
+          <RouteStatus showState />
           <Button
             variant="outline"
             disabled={!make || action.pending || offline}
