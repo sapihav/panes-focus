@@ -1,0 +1,110 @@
+/* Roam draws this dialog outside Focus's scene, so its buttons are styled here.
+   Focus keeps the document dark while it is open. */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  /* The sheet scrolls this form and would cut off focus outlines at its edges. */
+  padding-block: 4px;
+  color: #fafafa;
+  color-scheme: dark;
+  font: 14px/1.5 system-ui;
+}
+.form p {
+  margin: 0;
+}
+.status {
+  color: #a1a1aa;
+  outline: none;
+}
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #ffffff1a;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.option:hover {
+  background: #ffffff09;
+}
+.option:has(input:checked) {
+  background: #27272a;
+  border-color: #71717a;
+}
+.option:has(input:focus-visible) {
+  outline: 2px solid #a1a1aa;
+  outline-offset: 1px;
+}
+.option input {
+  flex: none;
+  margin: 4px 0 0;
+  accent-color: #fafafa;
+  outline: none;
+}
+.option > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.option strong {
+  font-weight: 550;
+}
+.option strong,
+.option code {
+  overflow-wrap: anywhere;
+}
+.option span span {
+  color: #a1a1aa;
+  font-size: 13px;
+}
+.option code {
+  color: #e4e4e7;
+  font-size: 12px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.actions [data-slot="button"] {
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: #fafafa;
+  color: #18181b;
+  font: 500 13px/1.3 system-ui;
+  cursor: pointer;
+}
+.actions [data-variant="outline"] {
+  background: #ffffff09;
+  color: #fafafa;
+  border-color: #ffffff26;
+}
+.actions [data-slot="button"]:enabled:hover {
+  background: #e4e4e7;
+}
+.actions [data-variant="outline"]:enabled:hover {
+  background: #27272a;
+}
+.actions [data-slot="button"]:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.actions [data-slot="button"]:focus-visible {
+  outline: 2px solid #a1a1aa;
+  outline-offset: 2px;
+}
+@media (pointer: coarse) {
+  .actions [data-slot="button"] {
+    height: 44px;
+  }
+}

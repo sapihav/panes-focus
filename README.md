@@ -18,7 +18,13 @@ Open **Panes — Focus** in the launcher or visit [Focus](http://127.0.0.1:8799/
 
 ## First conversation
 
-In Roam, open Global settings and choose **+ New → Model provider**. Sign in with an existing provider. In Focus use **New session** and select a model under the input before sending. A new private session starts in Global and takes its name from the first message. Use Roam's Coding app to create project-specific sessions, then open them in Focus.
+In Roam, open Global settings and choose **+ New → Model provider**. Sign in with an existing provider. In Focus use **New session** and select a model under the input before sending. **New session** first shows where the session starts. Enter creates it and Escape closes the dialog. The session is private and takes its name from the first message.
+
+- **Global** is selected first. It uses Global's default location, or a new empty scratch folder on the Pi server when no default is visible.
+- **New in** a project appears when the open conversation belongs to one. It uses only the project's own default.
+- **Folder on the Pi server** opens a folder picker. The session starts in Global.
+
+Focus creates sessions only on the Pi server, the machine that runs Roam. Roam calls it This device until you rename it. Focus shows your name for it once you do. It names the exact place, so Roam never falls back to another folder. If the place can't be read or used, Focus says why and creates nothing. Use Roam for other machines. Roam's location button under the input works as before and can move a session later. [New session](docs/new-session.md) has the rules and limits.
 
 - Click a title or a chevron. Left and Right wrap around the list. Inside the composer use Alt/Option with an arrow so ordinary arrows still move the caret.
 - Enter sends and Shift+Enter inserts a line. Use Roam's model picker, attachments and stop button in the composer.
@@ -46,7 +52,7 @@ A filled dot means connected, a half-filled dot connecting and a crossed-out rin
 
 ## Check a build
 
-Run `npm test` for the address rules. It needs Node 24 or newer and no install.
+Run `npm test` for the address and starting place rules. It needs Node 24 or newer and no install.
 
 Use a disposable named Pi with a test provider. Make two sessions and send distinct messages. Check both replies, switch with Alt+Left during a draft, then use the next button and reload. Check the draft and transcript in each session. Try a session without a model and verify its failure marker and model picker. Repeat at a narrow viewport.
 
@@ -55,6 +61,8 @@ The plugin uses Roam's web API and declares the matching SDK version for develop
 ## Interface and recovery
 
 Focus adapts [shadcn/ui](https://ui.shadcn.com/) New York buttons, loading placeholders and empty states to Roam's CSS modules, with [Lucide](https://lucide.dev/) icons. License notices are in THIRD_PARTY.md. The session strip appears when there is another conversation to switch to.
+
+Since 0.1.6, **New session** shows the parent and folder before it creates anything. Earlier versions created the session at once and let Roam pick the folder.
 
 In 0.1.3, a reload starts loading the remembered workspace alongside the session list. Focus checks membership before opening it and uses the current main conversation from Roam. Model choices load alongside the conversation permissions. A failed request shows Roam’s error. A slow request stays open.
 
