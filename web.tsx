@@ -1,6 +1,8 @@
 import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import {
   defineFacet,
+  type Context,
+  isChordError,
   Translations,
   RolePlaces,
   PI_WORKSPACE,
@@ -21,6 +23,7 @@ import {
   usePreHold,
   useWorkspace,
   useAction,
+  useSheet,
   appView,
   AppsIcon,
   ErrorLine,
@@ -35,8 +38,10 @@ import {
   useMarkRead,
   type SessionComposerHandle,
 } from "@earendil-works/pi-roam/v1/web/transcript";
+import { NewSession, type Outcome } from "./new-session.tsx";
 import { focusPlugin } from "./plugin.ts";
 import { RouteHold, RouteStatus } from "./route-status.tsx";
+import { CREATING, isRefusal, projectOf, REFUSED, UNKNOWN } from "./start.ts";
 import {
   Button,
   Empty,
@@ -98,9 +103,14 @@ function Focus() {
   const connection = useRegistry(PageConnection);
   const offline = connection === "waiting" || connection === "connecting";
   const list = useHeld(RolePlaces, places, ["list"]);
-  const root = useWorkspace(PI_WORKSPACE, []);
+  const root = useWorkspace(PI_WORKSPACE, ["info"]);
   const make = root.kind === "ready" ? root.held.can.make : undefined;
+  // Global's real ID. Sessions name their parents by it.
+  const global =
+    root.kind === "ready" ? root.held.data.info.workspace : undefined;
   const action = useAction();
+  const sheet = useSheet();
+  const [failure, setFailure] = useState<string>();
   const rows =
     list.kind === "ready"
       ? [...list.held.data.list.rows].sort(
@@ -154,19 +164,47 @@ function Focus() {
     for (const item of strip.children) observer.observe(item);
     return () => observer.disconnect();
   }, [active, index, rows.length]);
-  async function create() {
-    if (!make || action.pending) return;
-    const result = await action.run((ctx) =>
-      make.makeWorkspace(
-        {
-          kind: SessionWorkspace.name,
-          name: "New session",
-          input: { shared: false, nameFromFirstMessage: true },
-        },
-        ctx,
-      ),
-    );
-    if (result.kind === "done") select(result.value.workspace);
+  const canCreate = make && global && !action.pending && !offline;
+  // The dialog focuses its first choice while mounting, too early for it to
+  // note what had focus before. Give focus back here.
+  const opener = useRef<Element | null>(null);
+  const dialogOpen = sheet.isOpen("new");
+  useEffect(() => {
+    if (dialogOpen || !opener.current) return;
+    if (opener.current instanceof HTMLElement) opener.current.focus();
+    opener.current = null;
+  }, [dialogOpen]);
+  function open() {
+    if (!canCreate) return;
+    setFailure(undefined);
+    opener.current = document.activeElement;
+    sheet.open("new");
+  }
+  async function create(
+    make: (context: Context) => Promise<{ workspace: WorkspaceId }>,
+  ): Promise<Outcome> {
+    let refused = false;
+    const result = await action.run(async (context) => {
+      try {
+        return await make(context);
+      } catch (error) {
+        refused = isChordError(error) && isRefusal(error);
+        throw error;
+      }
+    });
+    if (result.kind === "done") {
+      select(result.value.workspace);
+      sheet.close();
+      return { kind: "made" };
+    }
+    if (result.kind === "failed" && refused) {
+      // Roam's reason can name the place, and only the dialog can tell whether
+      // you may still see that. A closed one leaves the bare fact.
+      if (!sheet.isOpen("new")) setFailure(REFUSED);
+      return { kind: "refused", error: result.error };
+    }
+    setFailure(UNKNOWN);
+    return { kind: "unknown" };
   }
   function move(step: number) {
     if (rows.length && !action.pending)
@@ -215,8 +253,9 @@ function Focus() {
           <RouteStatus showState />
           <Button
             variant="outline"
-            disabled={!make || action.pending || offline}
-            onClick={create}
+            disabled={!canCreate}
+            onClick={open}
+            aria-haspopup="dialog"
             aria-label="Create session"
             title="New session"
           >
@@ -224,14 +263,14 @@ function Focus() {
             <span>New session</span>
           </Button>
         </header>
-        {action.error && <div role="alert">{action.error}</div>}
+        {failure && !dialogOpen && <div role="alert">{failure}</div>}
         {offline && current && (
           <div className={s.banner} role="status">
             Reconnecting to Roam… <Retry />
           </div>
         )}
-        {action.pending ? (
-          <Empty>Creating session…</Empty>
+        {action.pending && !dialogOpen ? (
+          <Empty>{CREATING}</Empty>
         ) : current ? (
           <Chat key={current.workspace} id={sessionOf(current.workspace)} />
         ) : list.kind !== "ready" ? (
@@ -246,7 +285,7 @@ function Focus() {
           <Empty>
             <MessagesSquare />
             <strong>Start a conversation</strong>
-            <Button onClick={create} disabled={!make || offline}>
+            <Button onClick={open} disabled={!canCreate} aria-haspopup="dialog">
               <SquarePen />
               New session
             </Button>
@@ -294,6 +333,15 @@ function Focus() {
           </nav>
         )}
       </div>
+      {global && dialogOpen && (
+        <NewSession
+          global={global}
+          project={projectOf(current, global)}
+          offline={offline}
+          create={create}
+          onClose={sheet.close}
+        />
+      )}
     </main>
   );
 }
