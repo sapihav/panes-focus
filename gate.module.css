@@ -1,0 +1,8 @@
+/* In any app's composer, so by attributes only. gate.tsx sets the first. */
+[data-panes-held] :is([data-message], [data-composer-send]),
+[data-composer-send-menu][inert] {
+  opacity: 0.45;
+}
+[data-panes-held] [data-composer-send] {
+  cursor: not-allowed;
+}

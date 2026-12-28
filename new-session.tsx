@@ -13,10 +13,7 @@ import {
   mayMake,
   type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import {
-  type MachineId,
-  ThisDevice,
-} from "@earendil-works/pi-roam/v1/environments";
+import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import {
   SessionDefaultsKind,
   SessionWorkspace,
@@ -28,30 +25,34 @@ import {
   useNames,
   useSheet,
   useThing,
-  useThings,
   useWatch,
   useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
-import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
 import { FolderPicker } from "@earendil-works/pi-roam/v1/web/files";
+import {
+  type Choice as MachineChoice,
+  choicesOf,
+  textOf,
+} from "./machines.ts";
 import {
   decide,
   type Facts,
+  mayUse,
   nearestDefault,
   type Picked,
   type Plan,
   planDefault,
   planKey,
   planPicked,
-  type Read,
   type ReadyPlan,
   type Refusal,
   refusalText,
   screenOf,
-  serverOf,
   sessionInput,
 } from "./start.ts";
 import { Button } from "./ui.tsx";
+import { read, useMachineFacts } from "./use-machines.ts";
+import { LabelText, noteOf } from "./where.tsx";
 import s from "./new-session.module.css";
 
 type Made = { readonly workspace: WorkspaceId };
@@ -63,17 +64,6 @@ export type Outcome =
 type Choice = "global" | "project" | "folder";
 
 type Ready<H> = Extract<H, { readonly kind: "ready" }>;
-type Waiting = Exclude<Read<never>, { readonly kind: "ready" }>;
-
-/** A hold's value through `value`, and its other states as they are. */
-function read<H extends { readonly kind: "ready" }, T>(
-  hold: H | Waiting,
-  value: (hold: H) => T,
-): Read<T> {
-  return hold.kind === "ready"
-    ? { kind: "ready", value: value(hold as H) }
-    : (hold as Waiting);
-}
 
 /** What Roam says now about starting a session in `workspace`. */
 function useParent(workspace: WorkspaceId) {
@@ -94,13 +84,7 @@ function useParent(workspace: WorkspaceId) {
       : undefined,
     ["defaults"],
   );
-  const devices = useThings(workspace, { kind: ThisDevice });
-  const row =
-    devices.kind === "ready"
-      ? devices.rows.find((each) => each.available && !each.hidden)
-      : undefined;
-  const device = row && idOf(ThisDevice, row);
-  const machines = useMachines(workspace);
+  const { server, machines, sources } = useMachineFacts(workspace);
   const facts: Facts = {
     parent: read(hold, ({ held }: Ready<typeof hold>) => {
       const { workspace, kind, name } = held.data.info;
@@ -115,15 +99,16 @@ function useParent(workspace: WorkspaceId) {
           : makes === undefined
             ? { kind: "loading" }
             : { kind: "ready", value: mayMake(makes, SessionWorkspace) },
-    device: read(devices, () => device),
-    machines: read(machines, ({ rows }: Ready<typeof machines>) => rows),
+    device: server,
+    machines,
+    sources,
     defaults: read(defaults, ({ rows }: Ready<typeof defaults>) => rows),
     location: read(
       value,
       ({ held }: Ready<typeof value>) => held.data.defaults.location,
     ),
   };
-  return { facts, device: device as MachineId | undefined, make: can?.make };
+  return { facts, make: can?.make };
 }
 
 /**
@@ -148,10 +133,14 @@ export function NewSession({
   const root = useParent(global);
   // Hooks can't be skipped. Without a project this shares Global's holds.
   const above = useParent(project ?? global);
-  const picker = useComponent(FolderPicker);
+  const Picker = useComponent(FolderPicker);
   const sheet = useSheet();
   const [choice, setChoice] = useState<Choice>("global");
-  const [picked, setPicked] = useState<Picked>();
+  const [chosen, setPicked] = useState<Picked>();
+  // The machine chosen for the folder. Until then it is the Pi server, by name.
+  const [asked, setAsked] = useState<string>();
+  // The machine whose folders are open. Fixed while they are.
+  const [browsing, setBrowsing] = useState<string>();
   // The place last shown for each choice. A press creates nothing else.
   const [seen, setSeen] = useState<Partial<Record<Choice, string>>>({});
   const [stage, setStage] = useState<"form" | "creating" | "unknown">("form");
@@ -165,12 +154,20 @@ export function NewSession({
     if (stage === "creating") status.current?.focus();
   }, [stage]);
 
+  // A folder's path goes with the right to use its machine, and stays gone.
+  const { machines } = root.facts;
+  const picked = chosen && mayUse(root.facts, chosen.machine) ? chosen : undefined;
+  const revoked = !!chosen && !picked && machines.kind === "ready";
+  useEffect(() => {
+    if (revoked) setPicked(undefined);
+  }, [revoked]);
+
   const plans: Record<Choice, Plan> = {
     global: planDefault(root.facts, "global"),
     project: project
       ? planDefault(above.facts, "project")
       : { kind: "blocked", why: "That conversation is no longer open." },
-    folder: planPicked(root.facts, picked),
+    folder: planPicked(root.facts, picked, asked),
   };
   const plan = plans[choice];
   const key = plan.kind === "ready" ? planKey(plan) : undefined;
@@ -186,7 +183,8 @@ export function NewSession({
 
   const screen = screenOf(stage, {
     plans,
-    server: serverOf(root.facts),
+    machines: machinesOf(root.facts, asked),
+    folder: picked,
     global:
       root.facts.parent.kind === "ready"
         ? root.facts.parent.value.name
@@ -198,7 +196,8 @@ export function NewSession({
   });
 
   const picking = sheet.isOpen("folder");
-  const mayPick = plans.folder.kind === "pick" || plans.folder.kind === "ready";
+  // Also after a failed connection: opening its folders tries it again.
+  const mayPick = planPicked(root.facts, undefined, asked).kind === "pick";
   useEffect(() => {
     if (picking && !mayPick) sheet.close();
   }, [picking, mayPick, sheet]);
@@ -211,11 +210,22 @@ export function NewSession({
     setSeen((before) => ({ ...before, [next]: undefined }));
   }
   function pickFolder() {
-    if (lock.current || offline || !mayPick) return;
+    const machine =
+      asked ??
+      (root.facts.device.kind === "ready" ? root.facts.device.value : undefined);
+    if (lock.current || offline || !mayPick || machine === undefined) return;
     choose("folder");
+    setBrowsing(machine);
     // The picker gives focus back to the radio, where Enter creates.
     folderRadio.current?.focus();
     sheet.open("folder");
+  }
+  function chooseMachine(machine: string) {
+    if (lock.current) return;
+    choose("folder");
+    setAsked(machine);
+    // Gone for good, so coming back to its machine asks for a folder again.
+    if (picked?.machine !== machine) setPicked(undefined);
   }
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -307,8 +317,17 @@ export function NewSession({
           {option("global", form.global)}
           {(project || choice === "project") &&
             option("project", `New in ${form.project || "project"}`)}
-          {picker && option("folder", `Folder on ${form.server}`)}
+          {Picker && option("folder", "Choose a machine and folder")}
         </div>
+        {choice === "folder" && (
+          <PickPlace
+            machines={form.machines}
+            folder={form.folder}
+            canPick={mayPick && !offline}
+            onMachine={chooseMachine}
+            onFolder={pickFolder}
+          />
+        )}
         {changed && (
           <p role="alert" data-panes-start-changed="">
             This place changed. Check it before you create the session.
@@ -317,16 +336,6 @@ export function NewSession({
         {refusal && <p role="alert">{refusalText(refusal, plan)}</p>}
         {offline && <p role="status">Reconnecting to Roam…</p>}
         <div className={s.actions}>
-          {choice === "folder" && plan.kind === "ready" && (
-            <Button
-              variant="outline"
-              onClick={pickFolder}
-              disabled={offline}
-              data-panes-start-pick=""
-            >
-              Change folder…
-            </Button>
-          )}
           <Button
             type="submit"
             disabled={
@@ -342,20 +351,110 @@ export function NewSession({
           </Button>
         </div>
       </form>
-      {picking && mayPick && root.device && (
-        <FolderPicker
-          workspace={global}
-          machine={root.device}
-          start={plans.folder.kind === "ready" ? picked?.folder : undefined}
-          onPick={(folder) => {
-            if (root.device) setPicked({ machine: root.device, folder });
-            choose("folder");
-            sheet.close();
-          }}
+      {picking && mayPick && Picker && browsing !== undefined && (
+        <SheetFrame
+          title={`Folder on ${nameOf(form.machines, browsing)}`}
           onClose={sheet.close}
-        />
+        >
+          <Picker
+            frame="inline"
+            workspace={global}
+            machine={browsing as MachineId}
+            start={picked?.machine === browsing ? picked.folder : undefined}
+            onPick={(folder) => {
+              setPicked({ machine: browsing, folder });
+              choose("folder");
+              sheet.close();
+            }}
+            onClose={sheet.close}
+          />
+        </SheetFrame>
       )}
     </SheetFrame>
+  );
+}
+
+/** The machines the dialog lists, once Roam has named them all. */
+function machinesOf(
+  { machines, device, sources }: Facts,
+  asked: string | undefined,
+): readonly MachineChoice[] | undefined {
+  if (
+    machines.kind !== "ready" ||
+    device.kind !== "ready" ||
+    sources.kind !== "ready"
+  )
+    return undefined;
+  const chosen = asked ?? device.value;
+  return choicesOf(machines.value, device.value, sources.value, chosen);
+}
+
+function nameOf(
+  machines: readonly MachineChoice[] | undefined,
+  machine: string,
+): string {
+  const row = machines?.find((each) => each.machine === machine);
+  return row ? textOf(row.label) : "that machine";
+}
+
+/** The machine first, from a list of machines only. Then its folder. */
+function PickPlace({
+  machines,
+  folder,
+  canPick,
+  onMachine,
+  onFolder,
+}: {
+  machines: readonly MachineChoice[] | undefined;
+  folder: Picked | undefined;
+  canPick: boolean;
+  onMachine: (machine: string) => void;
+  onFolder: () => void;
+}) {
+  const chosen = machines?.find((each) => each.chosen);
+  const own = folder && folder.machine === chosen?.machine ? folder : undefined;
+  return (
+    <div className={s.place}>
+      <fieldset className={s.machines} data-panes-start-machines="">
+        <legend>Machine</legend>
+        {machines?.map((each) => (
+          <label key={each.machine} className={s.option}>
+            <input
+              type="radio"
+              name="panes-start-machine"
+              value={each.machine}
+              checked={each.chosen}
+              disabled={each.blocked !== undefined}
+              onChange={() => onMachine(each.machine)}
+            />
+            <span>
+              <strong>
+                <LabelText label={each.label} />
+              </strong>
+              {noteOf(each) && <span>{noteOf(each)}</span>}
+            </span>
+          </label>
+        ))}
+        {machines && !chosen && (
+          <p role="status">The machine you chose isn't listed for you now.</p>
+        )}
+      </fieldset>
+      <div className={s.folder}>
+        <span>Folder</span>
+        {own ? <code>{own.folder}</code> : <span>None chosen</span>}
+        {/* The first pick is the dialog's main button. */}
+        {own && (
+          <Button
+            variant="outline"
+            onClick={onFolder}
+            disabled={!canPick}
+            data-panes-start-pick=""
+          >
+            Change folder…
+          </Button>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -404,7 +503,7 @@ function Detail({ plan, global }: { plan: Plan; global: string }) {
     case "wait":
       return <span>Checking…</span>;
     case "pick":
-      return <span>Choose a folder. The session starts in {global}.</span>;
+      return <span>Pick a machine, then a folder. The session starts in {global}.</span>;
     case "blocked":
       return <span>{plan.why}</span>;
     case "ready":

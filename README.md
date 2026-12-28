@@ -20,17 +20,30 @@ Open **Panes — Focus** in the launcher or visit [Focus](http://127.0.0.1:8799/
 
 In Roam, open Global settings and choose **+ New → Model provider**. Sign in with an existing provider. In Focus use **New session** and select a model under the input before sending. **New session** first shows where the session starts. Enter creates it and Escape closes the dialog. The session is private and takes its name from the first message.
 
-- **Global** is selected first. It uses Global's default location, or a new empty scratch folder on the Pi server when no default is visible.
+- **Global** is selected first. It uses Global's default location, also when that is on another machine, or a new empty scratch folder on the Pi server when no default is visible.
 - **New in** a project appears when the open conversation belongs to one. It uses only the project's own default.
-- **Folder on the Pi server** opens a folder picker. The session starts in Global.
+- **Choose a machine and folder** lists your machines by name and then opens the folders of the one you chose. The session starts in Global.
 
-Focus creates sessions only on the Pi server, the machine that runs Roam. Roam calls it This device until you rename it. Focus shows your name for it once you do. It names the exact place, so Roam never falls back to another folder. If the place can't be read or used, Focus says why and creates nothing. Use Roam for other machines. Roam's location button under the input works as before and can move a session later. [New session](docs/new-session.md) has the rules and limits.
+Coding's own New screen is Roam's and isn't changed. It has its own defaults and can choose a place by itself.
+
+The Pi server is the machine that runs Roam. Roam calls it This device until you rename it. Focus shows your name for it once you do. Focus names the exact place, so Roam never falls back to another machine or folder. If the place can't be read or used, Focus says why and creates nothing. [New session](docs/new-session.md) has the rules and limits.
 
 - Click a title or a chevron. Left and Right wrap around the list. Inside the composer use Alt/Option with an arrow so ordinary arrows still move the caret.
 - Enter sends and Shift+Enter inserts a line. Use Roam's model picker, attachments and stop button in the composer.
 - The newest session opens first in a new tab. Older sessions stay on the left. Activity never reorders the carousel. Duplicate titles get a short ID. Teal marks work in progress and orange marks a failed run.
 - Focus remembers selection per tab. Roam stores text drafts per conversation, user and browser. Wait for sends to appear before reloading. Uploads and unacknowledged sends can be lost on reload. Drafts do not travel between machines.
 - Click **Roam** for the standard launcher, settings and other apps. This version shows main conversations only. It has no side pane for files or tools.
+
+## Machine and folder
+
+Under the input, **Machine** and **Folder** say where the conversation works, before you send. They replace Roam's computer icon in every session, also in Coding. The rest of Coding keeps its look.
+
+- **Machine** lists machines only. The Pi server comes first. Every other machine shows its type too, so one computer you reach in two ways appears as two different rows.
+- Choosing a machine moves nothing yet. You then choose a folder on it, and that moves the conversation.
+- During a move the composer doesn't send, in Focus and in Coding. Your draft stays and Stop works. Sending returns once Pi reports that it works in the new place. If nobody confirms the move, the row says so and **Allow sending** leaves it to you.
+- A machine whose last connection failed stays selected and is marked. Choosing it tries it again. Focus never switches to the Pi server by itself.
+
+[Machine and folder](docs/machine-and-folder.md) has the rules and limits.
 
 ## Connection route
 
@@ -52,7 +65,7 @@ A filled dot means connected, a half-filled dot connecting and a crossed-out rin
 
 ## Check a build
 
-Run `npm test` for the address and starting place rules. It needs Node 24 or newer and no install.
+Run `npm test` for the address, starting place and machine rules. It needs Node 24 or newer and no install. The page tests in `test/` run on Roam's page stand-ins. [Machine and folder](docs/machine-and-folder.md#verification) says how.
 
 Use a disposable named Pi with a test provider. Make two sessions and send distinct messages. Check both replies, switch with Alt+Left during a draft, then use the next button and reload. Check the draft and transcript in each session. Try a session without a model and verify its failure marker and model picker. Repeat at a narrow viewport.
 
@@ -61,6 +74,8 @@ The plugin uses Roam's web API and declares the matching SDK version for develop
 ## Interface and recovery
 
 Focus adapts [shadcn/ui](https://ui.shadcn.com/) New York buttons, loading placeholders and empty states to Roam's CSS modules, with [Lucide](https://lucide.dev/) icons. License notices are in THIRD_PARTY.md. The session strip appears when there is another conversation to switch to.
+
+Since 0.1.7, the input is one round field that grows with the text. Roam still supplies the field, drafts, attachments, model picker, Stop and Send. On a narrow screen the model stays below the field.
 
 Since 0.1.6, **New session** shows the parent and folder before it creates anything. Earlier versions created the session at once and let Roam pick the folder.
 

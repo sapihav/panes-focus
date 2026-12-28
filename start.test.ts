@@ -6,6 +6,7 @@ import {
   type Facts,
   isRefusal,
   type MachineFact,
+  mayUse,
   type Place,
   type Plan,
   planDefault,
@@ -46,6 +47,7 @@ const base: Facts = {
   may: ok(true),
   device: ok("device"),
   machines: ok([{ ...device, machine: "remote", name: "Remote" }, device]),
+  sources: ok(new Map([["remote", "SSH host"]])),
   defaults: ok([own]),
   location: ok(folder("/work")),
 };
@@ -149,16 +151,56 @@ test("an unreadable default blocks instead of falling back to scratch", () => {
   );
 });
 
-test("a default on another machine blocks even when you may use it", () => {
+test("a default on another machine is used there, or not at all", () => {
+  const far = { ...device, machine: "remote", name: "Remote" };
   for (const place of [
     folder("/work", "remote"),
     { kind: "scratch", machine: "remote" } as const,
   ])
-    for (const scope of scopes)
-      blocks(
-        planDefault({ ...base, location: ok(place) }, scope),
-        /another machine/,
-      );
+    for (const scope of scopes) {
+      const facts = { ...base, location: ok(place) };
+      const plan = planDefault(facts, scope);
+      assertReady(plan);
+      assert.deepEqual(plan.place, place);
+      assert.equal(plan.machine, "Remote · SSH host");
+      const cases: [MachineFact[], RegExp][] = [
+        [[device], /can't use that machine/],
+        [[device, { ...far, access: "none" }], /can't use that machine/],
+        [[device, { ...far, access: "read" }], /can't use Remote/],
+        [[device, { ...far, agentsWork: false }], /Agents can't work/],
+        [[device, { ...far, status: "unavailable" }], /last connection failed/],
+      ];
+      for (const [machines, why] of cases)
+        blocks(planDefault({ ...facts, machines: ok(machines) }, scope), why);
+      const unnamed: Facts = { ...facts, sources: { kind: "loading" } };
+      assert.deepEqual(planDefault(unnamed, scope), { kind: "wait" });
+      // The server's own state is no reason against another machine.
+      const down = ok([{ ...device, status: "unavailable" }, far]);
+      assertReady(planDefault({ ...facts, machines: down }, scope));
+    }
+});
+
+test("without a default the Pi server stays the place", () => {
+  for (const facts of [
+    { ...base, defaults: ok([]) },
+    { ...base, location: ok(null) },
+  ]) {
+    const plan = planDefault(facts, "global");
+    assertReady(plan);
+    assert.deepEqual(plan.place, { kind: "scratch", machine: "device" });
+  }
+});
+
+test("a picked folder is kept only with the right to use its machine", () => {
+  const as = (change: Partial<MachineFact>) =>
+    mayUse({ ...base, machines: ok([{ ...device, ...change }]) }, "device");
+  assert.equal(as({}), true);
+  // Its connection may come back.
+  assert.equal(as({ status: "unavailable" }), true);
+  assert.equal(as({ access: "read" }), false);
+  assert.equal(as({ agentsWork: false }), false);
+  assert.equal(mayUse(base, "gone"), false);
+  assert.equal(mayUse({ ...base, machines: { kind: "loading" } }, "device"), false);
 });
 
 test("every part that isn't known stops the plan", () => {
@@ -186,12 +228,12 @@ test("creating needs the right to make, Use, agents' Work and a live device", ()
   });
   const cases: [Facts, RegExp][] = [
     [{ ...base, may: ok(false) }, /can't create/],
-    [{ ...base, device: ok(undefined) }, /can't use/],
+    [{ ...base, device: ok(undefined), location: ok(null) }, /can't use/],
     [{ ...base, machines: ok([]) }, /can't use/],
     [row({ access: "read" }), /can't use/],
     [row({ access: "none" }), /can't use/],
     [row({ agentsWork: false }), /Agents can't work/],
-    [row({ status: "unavailable" }), /offline/],
+    [row({ status: "unavailable" }), /last connection failed/],
   ];
   for (const [facts, why] of cases) {
     blocks(planDefault(facts, "global"), why);
@@ -313,7 +355,8 @@ test("no plan or reason calls the server This device", () => {
     for (const plan of variants(name)) {
       const text = JSON.stringify(plan);
       assert.doesNotMatch(text, /this\s+device/i);
-      assert.match(text, /the Pi server/i);
+      assert.match(text, /the Pi server|that machine/i);
+      assert.doesNotMatch(text, /far|offline/i);
     }
   const [named] = variants("Build box");
   assertReady(named!);
@@ -385,4 +428,46 @@ test("a denied server's name shows in no title, plan or reason", () => {
   // Another machine's name never stands in for a denied server's.
   const other = { ...device, machine: "remote", name: "Remote" };
   assert.equal(serverOf({ ...base, machines: ok([other]) }), "the Pi server");
+});
+
+const remote: MachineFact = { ...device, machine: "remote", name: "Remote" };
+const at = (machine: string) => ({ machine, folder: "/srv/shop" });
+
+test("a folder on a chosen machine is sent with that machine", () => {
+  const plan = planPicked(base, at("remote"), "remote");
+  assertReady(plan);
+  assert.deepEqual(plan.place, folder("/srv/shop", "remote"));
+  assert.equal(plan.machine, "Remote · SSH host");
+});
+
+test("the server never stands in for a chosen machine", () => {
+  const offline = { ...remote, status: "unavailable" };
+  const lists: [MachineFact[], RegExp][] = [
+    [[device], /can't use that machine/],
+    [[device, { ...remote, access: "none" }], /can't use that machine/],
+    [[device, { ...remote, access: "read" }], /can't use Remote/],
+    [[device, { ...remote, agentsWork: false }], /Agents can't work/],
+    [[device, offline], /can't reach Remote · SSH host.*last connection failed/],
+  ];
+  for (const [machines, why] of lists)
+    blocks(
+      planPicked({ ...base, machines: ok(machines) }, at("remote"), "remote"),
+      why,
+    );
+  // Its folders may be opened, because only a new attempt finds it back.
+  const machines = ok([device, offline]);
+  assert.deepEqual(planPicked({ ...base, machines }, undefined, "remote"), {
+    kind: "pick",
+  });
+});
+
+test("a folder doesn't carry over to another machine", () => {
+  assert.deepEqual(planPicked(base, at("remote")), { kind: "pick" });
+  assert.deepEqual(planPicked(base, at("device"), "remote"), { kind: "pick" });
+});
+
+test("a machine whose type isn't known yet waits, the server doesn't", () => {
+  const facts: Facts = { ...base, sources: { kind: "loading" } };
+  assert.deepEqual(planPicked(facts, undefined, "remote"), { kind: "wait" });
+  assertReady(planPicked(facts, at("device")));
 });
