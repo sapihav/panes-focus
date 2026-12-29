@@ -1,0 +1,153 @@
+/* The machine and folder below a composer, and the lists they open. Roam's
+   tokens only, so they follow Coding's theme as well as Focus's. */
+.where {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 4px;
+  min-inline-size: 0;
+  color: var(--semantic-color-text-primary);
+  font: var(--semantic-typography-ui-secondary);
+  /* A name or path wraps. It is never cut: it says where a message runs. */
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.control {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+  min-inline-size: 0;
+  min-block-size: 28px;
+  margin: 0;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: var(--semantic-dimension-radius-small);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+button.control {
+  cursor: pointer;
+}
+button.control:hover,
+button.control[aria-expanded="true"] {
+  background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+.control:focus-visible,
+.row:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+.name,
+.note,
+.why,
+.mark,
+.label small,
+.control svg {
+  color: var(--semantic-color-text-secondary);
+}
+.label small {
+  font-size: inherit;
+}
+.control em {
+  color: var(--semantic-color-text-warning, inherit);
+  font-style: normal;
+}
+.note,
+.problem {
+  padding: 4px 8px;
+}
+.problem {
+  flex-basis: 100%;
+  color: var(--semantic-color-text-negative);
+}
+.release {
+  min-block-size: 28px;
+  padding: 2px 8px;
+  border: 1px solid currentColor;
+  border-radius: var(--semantic-dimension-radius-small);
+  background: none;
+  color: var(--semantic-color-text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+.release:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.details {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px 16px;
+  margin: 0;
+  padding: 8px 10px;
+  color: var(--semantic-color-text-primary);
+  font: var(--semantic-typography-ui-primary);
+}
+.details dt {
+  color: var(--semantic-color-text-secondary);
+}
+.details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 12px;
+  align-items: center;
+  min-block-size: 44px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--semantic-dimension-radius-small);
+  background: none;
+  color: var(--semantic-color-text-primary);
+  font: var(--semantic-typography-ui-primary);
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.row:hover,
+.row[aria-current] {
+  background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+.row[aria-disabled] {
+  color: var(--semantic-color-text-secondary);
+  cursor: default;
+}
+.why {
+  grid-column: 1 / -1;
+}
+.why,
+.mark {
+  font: var(--semantic-typography-ui-secondary);
+}
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--semantic-color-text-primary);
+  font: var(--semantic-typography-ui-primary);
+}
+.sheet p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.sheet [role="alert"] {
+  color: var(--semantic-color-text-negative);
+}
+@media (pointer: coarse) {
+  .control,
+  .release {
+    min-block-size: 44px;
+  }
+}

@@ -21,6 +21,8 @@ import {
   useRegistry,
   useHeld,
   usePreHold,
+  Components,
+  componentOf,
   useWorkspace,
   useAction,
   useSheet,
@@ -32,12 +34,15 @@ import {
 import { useChrome } from "@earendil-works/pi-roam/v1/web/chrome";
 import { useMainConversation } from "@earendil-works/pi-roam/v1/web/sessions";
 import {
+  ComposerFooterView,
+  composerPart,
   preHoldSessionComposer,
   SessionComposer,
   Transcript,
   useMarkRead,
   type SessionComposerHandle,
 } from "@earendil-works/pi-roam/v1/web/transcript";
+import { BesideSend, ComposerFooter, FocusComposer } from "./composer.tsx";
 import { NewSession, type Outcome } from "./new-session.tsx";
 import { focusPlugin } from "./plugin.ts";
 import { RouteHold, RouteStatus } from "./route-status.tsx";
@@ -55,6 +60,7 @@ import {
   Unplug,
   MessagesSquare,
 } from "./ui.tsx";
+import { WhereControls } from "./where.tsx";
 import s from "./focus.module.css";
 const messages = focusPlugin.messages({ en: { title: "Panes — Focus" } });
 export default defineFacet((_, self) => {
@@ -67,6 +73,21 @@ export default defineFacet((_, self) => {
     component: Focus,
   });
   pageHold(self, RouteHold);
+  // In every session's composer, Coding's too. Roam's computer icon goes only
+  // where these stand in its place.
+  composerPart(self, {
+    slot: "footer",
+    part: focusPlugin.id("where"),
+    component: WhereControls,
+  });
+  composerPart(self, {
+    slot: "controls",
+    part: focusPlugin.id("send"),
+    component: BesideSend,
+  });
+  self.contribute(Components, [
+    componentOf(ComposerFooterView, ComposerFooter, { replaces: true }),
+  ]);
 });
 const places = {
   under: PI_WORKSPACE,
@@ -387,12 +408,9 @@ function Chat({ id }: { id: SessionId }) {
         onQuote={(q) => composer.current?.quote(q)}
       />
       {feed.held.can.send ? (
-        <SessionComposer
-          key={main}
-          ref={composer}
-          session={id}
-          conversation={main}
-        />
+        <FocusComposer key={main}>
+          <SessionComposer ref={composer} session={id} conversation={main} />
+        </FocusComposer>
       ) : (
         <p>Read only</p>
       )}

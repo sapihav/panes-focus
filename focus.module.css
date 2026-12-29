@@ -226,26 +226,6 @@
 .items i[data-state="working"] {
   background: #34d399;
 }
-.scene [data-composer-field] {
-  background: var(--panel);
-  border-radius: 16px;
-  box-shadow:
-    inset 0 0 0 1px #ffffff20,
-    0 4px 12px #0002;
-}
-.scene [data-composer-field]:focus-within {
-  box-shadow: inset 0 0 0 1px #71717a;
-}
-.scene [data-composer-send] {
-  border-radius: 50%;
-  background: #fafafa;
-  color: #09090b;
-  width: 32px;
-  height: 32px;
-}
-.scene [data-composer-send]:disabled {
-  opacity: 0.42;
-}
 /* Roam 1.10 places its canvas-colored fade immediately after the scroller.
    Leave the scroller and its separate jump-to-end controls untouched. */
 .chat [data-transcript-scroller] + div[aria-hidden="true"]:empty {

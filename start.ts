@@ -1,4 +1,15 @@
-// Where a new session starts. No imports, so Node can test the rules alone.
+// Where a new session starts. No SDK, so Node can test the rules alone.
+import {
+  labelsOf,
+  type MachineFact,
+  type Read,
+  SERVER,
+  serverName,
+  type Sources,
+  textOf,
+} from "./machines.ts";
+
+export { type MachineFact, type Read, serverName } from "./machines.ts";
 
 /** Roam's `LocationChoice`. Never null: Roam would pick a place by itself. */
 export type Place =
@@ -7,21 +18,6 @@ export type Place =
       readonly location: { readonly machine: string; readonly folder: string };
     }
   | { readonly kind: "scratch"; readonly machine: string };
-
-/** A live read, in the words of Roam's holds. */
-export type Read<T> =
-  | { readonly kind: "loading" }
-  | { readonly kind: "unavailable"; readonly why?: string | undefined }
-  | { readonly kind: "failed"; readonly error: string }
-  | { readonly kind: "ready"; readonly value: T };
-
-export type MachineFact = {
-  readonly machine: string;
-  readonly name: string;
-  readonly access: string;
-  readonly agentsWork: boolean;
-  readonly status: string;
-};
 
 /** A session defaults thing as the parent lists it, nearest last. */
 export type DefaultFact = {
@@ -40,9 +36,11 @@ export type Facts = {
   readonly parent: Read<{ readonly workspace: string; readonly name: string }>;
   /** Whether you may make a session there. */
   readonly may: Read<boolean>;
-  /** This device's ID, undefined when you can't see it. */
+  /** The Pi server's ID, undefined when you can't see it. */
   readonly device: Read<string | undefined>;
   readonly machines: Read<readonly MachineFact[]>;
+  /** The machines' types. Only a machine other than the server needs one. */
+  readonly sources: Read<Sources>;
   readonly defaults: Read<readonly DefaultFact[]>;
   /** The parent's own default location. Null means scratch on This device. */
   readonly location: Read<Place | null>;
@@ -82,25 +80,6 @@ function stopOf(read: Read<unknown>, what: string): Stop | undefined {
   }
 }
 
-/** Text as compared: spelling that looks the same on the page is the same. */
-const lookOf = (text: string) =>
-  text
-    .normalize("NFKC")
-    .replace(/\p{Default_Ignorable_Code_Point}/gu, "")
-    .replace(/\s+/g, " ")
-    .trim()
-    .toLowerCase();
-const SERVER = "the Pi server";
-const GENERIC = new Set(["", "this device", "pi server", SERVER.toLowerCase()]);
-
-/**
- * What the server is called in a sentence. Roam names it "This device", which
- * on a phone reads as the phone. A name its owner chose is kept.
- */
-export function serverName(name: string): string {
-  return GENERIC.has(lookOf(name)) ? SERVER : name.replace(/\s+/g, " ").trim();
-}
-
 /**
  * The server's name, only when you may use or read it there. Any other access,
  * known or not, counts as denied and must not reveal what it is called.
@@ -115,43 +94,68 @@ export function serverOf({ device, machines }: Facts): string {
 type Ground = {
   readonly workspace: string;
   readonly parent: string;
-  readonly device: MachineFact;
-  readonly server: string;
+  /** The machine the session would work on, and what it is called. */
+  readonly machine: string;
+  readonly name: string;
+  /** Roam's last connection failed. Without that, nothing says it is up. */
+  readonly failed: boolean;
 };
 
-/** The parent and This device, once you may create there and agents may work. */
-function groundOf(facts: Facts): Stop | Ground {
-  const { parent, may, device, machines } = facts;
-  if (parent.kind !== "ready") return stopOf(parent, "This workspace")!;
-  if (may.kind !== "ready") return stopOf(may, "This workspace")!;
-  if (!may.value) return blocked("You can't create sessions here.");
-  if (device.kind !== "ready") return stopOf(device, "The Pi server")!;
-  if (machines.kind !== "ready") return stopOf(machines, "The Pi server")!;
-  const server = serverOf(facts);
-  const row = machines.value.find((each) => each.machine === device.value);
-  if (!row || row.access !== "use")
-    return blocked(`You can't use ${server} here.`);
-  if (!row.agentsWork) return blocked(`Agents can't work on ${server} here.`);
-  if (row.status !== "ready")
-    return blocked(`Roam can't reach ${server}. It's offline.`);
-  const { workspace, name } = parent.value;
-  return { workspace, parent: name, device: row, server };
+/** Why you may not create a session in the parent, as far as known. */
+function deniedBy({ parent, may }: Facts): Stop | undefined {
+  const stop =
+    stopOf(parent, "This workspace") ?? stopOf(may, "This workspace");
+  if (stop) return stop;
+  return may.kind === "ready" && may.value
+    ? undefined
+    : blocked("You can't create sessions here.");
 }
+
+/** The parent and a machine, once you may create there and agents may work. */
+function groundOf(facts: Facts, asked?: string): Stop | Ground {
+  const { parent, device, machines, sources } = facts;
+  const denied = deniedBy(facts);
+  if (denied || parent.kind !== "ready") return denied ?? WAIT;
+  if (device.kind !== "ready") return stopOf(device, "The Pi server")!;
+  if (machines.kind !== "ready") return stopOf(machines, "The machine list")!;
+  const machine = asked ?? device.value;
+  let name = serverOf(facts);
+  if (machine !== device.value) {
+    if (sources.kind !== "ready") return stopOf(sources, "The machine list")!;
+    const labels = labelsOf(machines.value, device.value, sources.value);
+    const label = machine === undefined ? undefined : labels.get(machine);
+    name = label === undefined ? "that machine" : textOf(label);
+  }
+  // Never another machine in place of the one asked for.
+  const row = machines.value.find((each) => each.machine === machine);
+  if (!row || row.access !== "use")
+    return blocked(`You can't use ${name} here.`);
+  if (!row.agentsWork) return blocked(`Agents can't work on ${name} here.`);
+  return {
+    workspace: parent.value.workspace,
+    parent: parent.value.name,
+    machine: row.machine,
+    name,
+    failed: row.status !== "ready",
+  };
+}
+const unreached = ({ name }: Ground) =>
+  blocked(`Roam can't reach ${name}: last connection failed.`);
 
 function ready(
   ground: Ground,
   place: Place,
   origin: ReadyPlan["origin"],
 ): ReadyPlan {
-  const { workspace, parent, server } = ground;
-  return {
-    kind: "ready",
-    workspace,
-    parent,
-    place,
-    machine: server,
-    origin,
-  };
+  const { workspace, parent, name } = ground;
+  return { kind: "ready", workspace, parent, place, machine: name, origin };
+}
+
+/** Whether a folder picked on `machine` may still be shown and used. */
+export function mayUse({ machines }: Facts, machine: string): boolean {
+  if (machines.kind !== "ready") return false;
+  const row = machines.value.find((each) => each.machine === machine);
+  return row?.access === "use" && row.agentsWork;
 }
 
 /** The nearest default in effect, as Roam's server picks it. */
@@ -162,20 +166,40 @@ export function nearestDefault<T extends DefaultFact>(
 }
 
 /**
- * The parent's own default. Only Global may start without one, in a scratch
- * folder. A project without its own must not take one from above.
+ * The parent's own default, on whichever machine it names. Only Global may
+ * start without one, in a scratch folder on the Pi server. A project without
+ * its own must not take one from above.
  */
 export function planDefault(facts: Facts, scope: "global" | "project"): Plan {
-  const ground = groundOf(facts);
+  const own = ownDefault(facts, scope);
+  if ("kind" in own) return own;
+  const { place, origin } = own;
+  const machine =
+    place?.kind === "folder" ? place.location.machine : place?.machine;
+  // Without a place of its own that is the Pi server. A named machine that
+  // can't be used stops the plan and is never swapped for the server.
+  const ground = groundOf(facts, machine);
   if ("kind" in ground) return ground;
+  if (ground.failed) return unreached(ground);
+  const scratch: Place = { kind: "scratch", machine: ground.machine };
+  return ready(ground, place ?? scratch, origin);
+}
+
+type Own = {
+  /** Null is Roam's word for a scratch folder on the Pi server. */
+  readonly place: Place | null;
+  readonly origin: "default" | "none";
+};
+function ownDefault(facts: Facts, scope: "global" | "project"): Stop | Own {
+  const denied = deniedBy(facts);
+  if (denied) return denied;
   const { defaults, location } = facts;
   if (defaults.kind !== "ready")
     return stopOf(defaults, "The default location")!;
-  const scratch: Place = { kind: "scratch", machine: ground.device.machine };
   const row = nearestDefault(defaults.value);
   if (!row)
     return scope === "global"
-      ? ready(ground, scratch, "none")
+      ? { place: null, origin: "none" }
       : blocked("No default folder of its own is visible here.");
   if (row.from !== null)
     return blocked("Its default comes from a workspace above.");
@@ -184,29 +208,31 @@ export function planDefault(facts: Facts, scope: "global" | "project"): Plan {
   if (location.kind !== "ready")
     return stopOf(location, "The default location")!;
   const place = location.value;
-  if (place === null) return ready(ground, scratch, "default");
-  if (place.kind !== "folder" && place.kind !== "scratch")
+  if (place && place.kind !== "folder" && place.kind !== "scratch")
     return blocked("Its default location can't be read.");
-  const machine =
-    place.kind === "folder" ? place.location.machine : place.machine;
-  if (machine !== ground.device.machine)
-    return blocked(
-      `Its default is on another machine. Focus only uses ${ground.server}.`,
-    );
-  return ready(ground, place, "default");
+  return { place, origin: "default" };
 }
 
-/** The folder picked on the server. */
-export function planPicked(facts: Facts, picked: Picked | undefined): Plan {
-  const ground = groundOf(facts);
+/**
+ * The folder picked on `machine`, the Pi server unless another one was chosen.
+ * A chosen machine that is gone or wasn't reached stops the plan. The server never
+ * takes its place.
+ */
+export function planPicked(
+  facts: Facts,
+  picked: Picked | undefined,
+  machine?: string,
+): Plan {
+  const ground = groundOf(facts, machine);
   if ("kind" in ground) return ground;
-  // A folder means nothing on another machine, so ask again.
-  if (!picked || picked.machine !== ground.device.machine)
-    return { kind: "pick" };
-  const { machine, folder } = picked;
+  // A folder means nothing on another machine, so ask again. Browsing one
+  // that wasn't reached is allowed: only a new attempt finds it back.
+  if (!picked || picked.machine !== ground.machine) return { kind: "pick" };
+  if (ground.failed) return unreached(ground);
+  const { folder } = picked;
   return ready(
     ground,
-    { kind: "folder", location: { machine, folder } },
+    { kind: "folder", location: { machine: ground.machine, folder } },
     "picked",
   );
 }

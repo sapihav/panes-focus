@@ -1,0 +1,117 @@
+/* Focus's composer: one round field, 52px high while it holds one line. Roam's
+   own parts stay. Only its data attributes are used here. */
+.composer {
+  --line: 36px;
+  --semantic-color-text-secondary: #a1a1aa;
+  min-width: 0;
+}
+.composer [data-composer-field],
+.composer [data-composer-field]:hover {
+  background: #1c1c1e;
+  border-color: #ffffff1f;
+  border-radius: 26px;
+}
+.composer [data-composer-field]:focus-within {
+  border-color: #ffffff52;
+}
+.composer [data-composer-field] [data-message] {
+  color: #fafafa;
+}
+/* Roam stacks the text over a row of buttons, with a hidden form value between
+   them. These rules put both in one row. They hold only for that structure. If
+   Roam draws another one, none of them applies and its own layout stands. */
+.composer
+  [data-composer-field]:has(> :first-child [data-message]):has(
+    > :last-child :is([data-composer-send], [data-composer-stop])
+  ):not(:has(> :nth-child(4))) {
+  flex-flow: row wrap;
+  align-items: flex-end;
+  gap: 4px;
+  padding: 7px;
+
+  /* The text takes what is left and grows upwards. Buttons stay on its last
+     line. */
+  > :first-child {
+    --composer-padding: 0px;
+    --composer-indent: 8px;
+    --composer-prompt-padding: calc((var(--line) - 1lh) / 2);
+    flex: 1 1 0;
+    min-inline-size: 0;
+    margin: 0;
+  }
+  > :last-child {
+    display: contents;
+  }
+  [data-composer-attach] {
+    order: -1;
+    margin: 0;
+  }
+  [data-composer-chat-mode] {
+    margin: 0;
+  }
+}
+/* The model beside Send. A long name is cut before the text loses its room. */
+.model {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-inline-size: 0;
+  max-inline-size: 45%;
+  min-block-size: var(--line);
+}
+.model:empty {
+  display: none;
+}
+.composer :is([data-composer-send], [data-composer-stop]) {
+  --icon-button-fill: transparent;
+  inline-size: var(--line);
+  block-size: var(--line);
+  border-radius: 50%;
+  background: #fafafa;
+  color: #09090b;
+}
+/* Roam draws a button's own fill in ::before. */
+.composer :is([data-composer-send], [data-composer-stop])::before {
+  background: transparent;
+}
+.composer [data-composer-send]:enabled:hover,
+.composer [data-composer-stop]:hover {
+  background: #d4d4d8;
+}
+.composer [data-composer-send]:disabled {
+  background: #3f3f46;
+  color: #a1a1aa;
+  opacity: 1;
+}
+.composer [data-composer-attach] {
+  inline-size: var(--line);
+  block-size: var(--line);
+  border-radius: 50%;
+}
+.composer
+  :is(
+    [data-composer-send],
+    [data-composer-stop],
+    [data-composer-attach]
+  ):focus-visible {
+  outline: 2px solid #fafafa;
+  outline-offset: 2px;
+}
+/* A 44px target around the 36px circle. */
+@media (pointer: coarse) {
+  .composer
+    :is(
+      [data-composer-send],
+      [data-composer-stop],
+      [data-composer-attach]
+    )::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+  }
+}
+@media (forced-colors: active) {
+  .composer :is([data-composer-send], [data-composer-stop]) {
+    border: 1px solid ButtonText;
+  }
+}
